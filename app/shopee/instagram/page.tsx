@@ -9,7 +9,7 @@ import { ShopeeTabs, brl } from '../shared'
 // envio manual de vídeo, fila de vídeos (enviados e gerados das fotos), posts publicados e respostas ao "EU QUERO".
 type Config = {
   page_name: string | null; ig_username: string | null; connected_at: string | null; webhook_ok: boolean
-  posting_enabled: boolean; post_slots: string[]; reel_slots: string[]; reply_text: string; last_error: string | null
+  posting_enabled: boolean; post_slots: string[]; reel_slots: string[]; reply_text: string; last_error: string | null; blocked_until: string | null
 }
 type Post = { media_id: string; name: string; image: string | null; price: number; permalink: string | null; posted_at: string; media_type: string | null }
 type Reply = { comment_id: string; username: string; text: string; replied_private: boolean; replied_public: boolean; error: string | null; created_at: string }
@@ -54,7 +54,7 @@ export default function InstagramPage() {
   }, [])
 
   useEffect(() => {
-    supabase.from('mm_ig_config').select('page_name,ig_username,connected_at,webhook_ok,posting_enabled,post_slots,reel_slots,reply_text,last_error').eq('id', 1).maybeSingle()
+    supabase.from('mm_ig_config').select('page_name,ig_username,connected_at,webhook_ok,posting_enabled,post_slots,reel_slots,reply_text,last_error,blocked_until').eq('id', 1).maybeSingle()
       .then(({ data }) => setC(data as Config | null))
     supabase.from('mm_ig_posts').select('media_id,name,image,price,permalink,posted_at,media_type').order('posted_at', { ascending: false }).limit(20)
       .then(({ data }) => setPosts((data as Post[]) ?? []))
@@ -156,6 +156,12 @@ export default function InstagramPage() {
         <div className={s.stat}><span>Respostas EU QUERO</span><strong>{repliedToday}</strong><small>hoje · {c?.webhook_ok ? 'respostas ligadas' : 'respostas ainda não ligadas'}</small></div>
       </div>
 
+      {c?.blocked_until && new Date(c.blocked_until).getTime() > Date.now() && (
+        <section className={s.panel} style={{ borderColor: 'rgba(239,68,68,.55)' }}>
+          <div className={s.panelHead}><div><h2>⛔ Instagram bloqueou as publicações</h2>
+            <p>A conta postou demais em pouco tempo e o Instagram travou novos posts. O MM <b>parou tudo</b> (manual e automático) até <b>{new Date(c.blocked_until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</b>. Não tente postar antes disso: cada tentativa recusada pode prolongar o bloqueio.</p></div></div>
+        </section>
+      )}
       {c?.last_error && connected && <p className={`${s.hint} ${s.err}`}>Último aviso da Meta: {c.last_error}</p>}
 
       {!connected && (
@@ -180,7 +186,7 @@ export default function InstagramPage() {
             const on = c.post_slots.includes(h), reel = on && (c.reel_slots ?? []).includes(h)
             return <button key={h} type="button" disabled={saving} className={`${s.chip} ${on ? s.chipOn : ''}`} onClick={() => cycleSlot(h)}>{reel ? '🎬' : on ? '📷' : '○'} {h}</button>
           })}</div>
-          <p className={s.hint}>Foto: {photoSlots.join(' · ') || '—'} · Reel: {reelSlots.join(' · ') || '—'}. Limites: até 10 horários automáticos + até 80 posts manuais em 24 h (a Meta aceita no máximo 100 pela API). Conta nova: comece com menos e aumente aos poucos.</p>
+          <p className={s.hint}>Foto: {photoSlots.join(' · ') || '—'} · Reel: {reelSlots.join(' · ') || '—'}. Limites: até 10 horários automáticos + até 80 posts manuais em 24 h, com no mínimo 30 min entre um post e outro. Se o Instagram bloquear por excesso, o MM para tudo por 24 h sozinho. Conta nova: comece com menos e aumente aos poucos.</p>
           <LastRun kinds={['ig-post', 'ig-reel', 'ig-setup']} />
         </section>
       )}

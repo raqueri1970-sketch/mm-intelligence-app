@@ -10,6 +10,9 @@
 //             direto na legenda); falha no Facebook fica em mm_ig_posts.fb_error e não derruba o Instagram.
 //   GET  ?hub.challenge    (Meta): confirmação do webhook.
 //   POST (Meta, assinado): comentário novo → se for "EU QUERO", manda o link no direct e responde no post.
+// Freio: se a Meta bloquear a conta por spam ("Restringimos determinadas atividades…"), mm_ig_config.blocked_until
+//        recebe agora + 24 h e nenhuma publicação (manual ou automática) é tentada até lá.
+// Intervalo: no mínimo MIN_GAP_MIN minutos entre dois posts, para nunca sair uma rajada de posts.
 // Segredos só no cofre: mm_meta_app_secret, mm_meta_user_token, mm_meta_page_token, mm_ig_verify_token, mm_cron_secret.
 import postgres from "npm:postgres@3.4.3";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
@@ -17,6 +20,9 @@ const GRAPH = "https://graph.facebook.com/v27.0";
 const APP = "https://mm-intelligence-app.vercel.app";
 const H = { "Content-Type": "application/json" };
 const WANT = /\b(eu\s*quero|quero|link|eu\s*qro|qro|onde\s+compr|manda)\b/i;
+const MIN_GAP_MIN = 30;
+const BLOCK_HOURS = 24;
+const BLOCKED = /restringimos determinadas atividades|restrict certain activity|action (is )?blocked|try again later|tente novamente mais tarde/i;
 const PUBLIC_REPLIES = ["Te mandei no direct! 📩", "Enviei o link no seu direct 😉", "Já tá no seu direct! 🎄", "Mandei no direct, corre que acaba! 🛒"];
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: H });
@@ -268,15 +274,39 @@ async function postPhoto(c: any, token: string, itemId?: string) {
   return { posted: mediaId, type: "IMAGE", name: o.name, permalink, facebook: fb };
 }
 
+// ---------- freio e intervalo ----------
+const hhmm = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+async function blockedMsg(c: any) {
+  if (c.blocked_until && new Date(c.blocked_until).getTime() > Date.now())
+    return `Instagram bloqueou publicações por excesso de posts; o MM volta a postar em ${hhmm(new Date(c.blocked_until))}`;
+  return null;
+}
+async function gapMsg() {
+  const [last] = await sql`select max(posted_at) t from public.mm_ig_posts`;
+  if (!last?.t) return null;
+  const next = new Date(new Date(last.t).getTime() + MIN_GAP_MIN * 60000);
+  return next.getTime() > Date.now() ? `aguarde ${MIN_GAP_MIN} min entre posts; o próximo pode sair às ${hhmm(next)}` : null;
+}
+// chamado quando a Meta recusa por bloqueio: trava tudo por BLOCK_HOURS (sem encurtar um bloqueio maior já marcado)
+async function markBlocked(m: string) {
+  await sql`update public.mm_ig_config set blocked_until = greatest(coalesce(blocked_until, now()), now() + make_interval(hours => ${BLOCK_HOURS})),
+    updated_at = now() where id = 1`;
+  await logRun("ig-freio", false, `freio ligado por ${BLOCK_HOURS} h: ${m}`);
+}
+
 // ---------- rodada híbrida ----------
 async function post(opts: { force: boolean; inSlot: boolean; slot: string; type?: string; itemId?: string }) {
   const c = await config();
   if (!c.ig_user_id) return { skipped: "Instagram ainda não conectado" };
+  const blocked = await blockedMsg(c);
+  if (blocked) return { skipped: blocked };
   const token = await secret("mm_meta_page_token");
   const finished = await finishPending(c, token);
   if (!opts.inSlot) return { skipped: "fora do horário", finished };
   if (!c.posting_enabled && !opts.force) return { skipped: "posts automáticos desligados no painel", finished };
   if (!opts.itemId && finished.some((f: any) => f.posted)) return { finished }; // o Reel atrasado já ocupou este horário
+  const gap = await gapMsg();
+  if (gap) return { skipped: gap, finished };
   const reelSlot = opts.itemId ? false : opts.type ? opts.type === "reel" : (c.reel_slots || []).includes(opts.slot);
   if (reelSlot) {
     // vídeo enviado no painel primeiro, depois o gerado das fotos; sem vídeo pronto → foto
@@ -414,6 +444,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         const m = (e as Error).message;
         await setError(m); await logRun(`ig-${b.action}`, false, m);
+        if (b.action === "post" && BLOCKED.test(m)) await markBlocked(m);
         return json({ ok: false, error: m }, 500);
       }
     }
