@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import s from '../shopee.module.css'
 import InstaShare from '../InstaShare'
+import { PostedSeal, usePosted } from '../posted'
 import { ShopeeTabs, brl } from '../shared'
 import { LastRun } from '../DailyRanking'
 
@@ -107,6 +108,7 @@ export default function VipPage() {
                   {q.image ? <img className={s.qImg} src={q.image} alt="" /> : <span className={s.qImg} />}
                   <div className={s.qBody}>
                     <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'inherit', fontSize: 13, margin: 0 }}>{q.message}</pre>
+                    <QueueSeal itemId={q.item_id} />
                     <small>{q.keyword} · score {Math.round(q.score)} · comissão {brl(Number(q.commission))} ({Number(q.commission_rate).toFixed(0)}%)</small>
                     <small className={q.status === 'enviado' ? s.ok : q.status === 'erro' ? s.err : due ? s.wait : undefined}>
                       {q.status === 'enviado' ? `✓ postada${q.sent_via === 'zapi' ? ' automaticamente' : ''}` : q.status === 'erro' ? `✕ ${q.error}` : q.status === 'cancelado' ? 'cancelada' : due ? '● hora de postar' : '○ agendada'}
@@ -148,4 +150,8 @@ export default function VipPage() {
       </section>
     </div>
   )
+}
+
+function QueueSeal({ itemId }: { itemId: number }) {
+  return <PostedSeal info={usePosted(itemId)} />
 }

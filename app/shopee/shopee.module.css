@@ -155,3 +155,7 @@
 .howto { margin: 4px 0 0 18px; display: grid; gap: 10px; font-size: 14px; color: var(--text2); line-height: 1.5; }
 .howto code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .howto a { color: #fb923c; }
+/* selo "POSTADO NO INSTA" nos cartões de produto */
+.seal { display: inline-flex; align-items: center; gap: 2px; white-space: normal; margin-top: 4px; width: fit-content; }
+.seal a { color: inherit; text-decoration: underline; }
+.xPosted { opacity: .72; }

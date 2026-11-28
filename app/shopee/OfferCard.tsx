@@ -3,10 +3,11 @@ import { useState } from 'react'
 import s from './shopee.module.css'
 import { brl, type Product } from './shared'
 import InstaShare from './InstaShare'
+import { PostedSeal, refreshPosted, usePosted } from './posted'
 
 // Cartão de produto da Shopee usado nas telas Natal e Em alta: foto, preço, vendas, comissão
 // e os botões POSTAR NO INSTA (publica a foto agora no @kliccasa), COPIAR LINK (gera link curto com Sub ID),
-// WHATSAPP, COPIAR TEXTO e VER NA SHOPEE.
+// WHATSAPP, COPIAR TEXTO e VER NA SHOPEE. Produto que já saiu no @kliccasa ganha o selo POSTADO NO INSTA.
 
 const VIDEO_API = 'https://tazyeczbbgspqbyluynf.supabase.co/functions/v1/mm-video-api'
 const PUBLISHABLE_KEY = 'sb_publishable_olCaCIksSYJGOaAYInXHeA_2pm-gaoF'
@@ -56,8 +57,10 @@ export default function OfferCard({ it, sub, emoji }: { it: OfferItem; sub: stri
   // POSTAR NO INSTA: 1º toque pede confirmação, 2º publica (é público e não dá para desfazer pelo app)
   const [insta, setInsta] = useState<'' | 'confirm' | 'posting' | 'ok' | 'err'>('')
   const [instaMsg, setInstaMsg] = useState('')
+  const posted = usePosted(it.item_id)
   async function postInsta() {
     if (insta === 'posting' || insta === 'ok') return
+    if (posted && insta !== 'confirm' && !window.confirm('Este produto já foi postado no @kliccasa. Postar de novo?')) return
     if (insta !== 'confirm') { setInsta('confirm'); setTimeout(() => setInsta(v => (v === 'confirm' ? '' : v)), 6000); return }
     setInsta('posting'); setInstaMsg('')
     try {
@@ -65,6 +68,7 @@ export default function OfferCard({ it, sub, emoji }: { it: OfferItem; sub: stri
       const p = await videoApi({ action: 'from-link', url }) as { item_id: string }
       const r = await videoApi({ action: 'post-now', item_id: p.item_id }) as { permalink?: string }
       setInsta('ok'); setInstaMsg(r.permalink || '')
+      refreshPosted()
     } catch (e) {
       setInsta('err'); setInstaMsg((e as Error).message)
     }
@@ -97,7 +101,7 @@ export default function OfferCard({ it, sub, emoji }: { it: OfferItem; sub: stri
 
   const good = it.commission_rate >= 10
   return (
-    <article className={s.xItem}>
+    <article className={`${s.xItem} ${posted ? s.xPosted : ''}`}>
       {it.image ? <img className={s.xImg} src={it.image} alt="" loading="lazy" /> : <span className={s.xImg} />}
       <div className={s.xInfo}>
         <b className={s.xName}>{it.name}</b>
@@ -111,6 +115,7 @@ export default function OfferCard({ it, sub, emoji }: { it: OfferItem; sub: stri
           <span style={{ color: good ? '#34d399' : 'var(--amber)' }}>{it.commission_rate.toFixed(0)}%</span>
           <span className={s.xTag}>{it.keyword}</span>
         </div>
+        <PostedSeal info={posted} />
         {link && <small className={s.xLink}>{link}</small>}
         {insta === 'ok' && <small className={s.ok}>Publicado no @kliccasa ✓ {instaMsg && <a href={instaMsg} target="_blank" rel="noopener noreferrer">ver post</a>}</small>}
         {insta === 'err' && <small className={s.err}>Não postou: {instaMsg}</small>}
@@ -118,7 +123,7 @@ export default function OfferCard({ it, sub, emoji }: { it: OfferItem; sub: stri
       <div className={s.xActions}>
         <button className={s.btn} disabled={insta === 'posting' || insta === 'ok'} onClick={postInsta}
           style={insta === 'confirm' ? { background: '#e1306c', borderColor: '#e1306c', color: '#fff' } : undefined}>
-          {insta === 'posting' ? 'POSTANDO…' : insta === 'ok' ? 'POSTADO ✓' : insta === 'confirm' ? 'TOQUE DE NOVO P/ POSTAR' : '📸 POSTAR NO INSTA'}
+          {insta === 'posting' ? 'POSTANDO…' : insta === 'ok' ? 'POSTADO ✓' : insta === 'confirm' ? 'TOQUE DE NOVO P/ POSTAR' : posted ? '📸 POSTAR DE NOVO' : '📸 POSTAR NO INSTA'}
         </button>
         <InstaShare p={{ name: it.name, price: it.price, sales: it.sales, rating: it.rating, image: it.image, keyword: it.keyword }} />
         <button className={s.btn} disabled={busy} onClick={() => act('link')}>{busy ? 'GERANDO…' : done === 'link' ? 'LINK COPIADO ✓' : 'COPIAR LINK'}</button>
