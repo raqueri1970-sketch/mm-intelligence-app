@@ -14,10 +14,25 @@
 //        recebe agora + 24 h e nenhuma publicação (manual ou automática) é tentada até lá.
 // Intervalo: no mínimo MIN_GAP_MIN minutos entre dois posts, para nunca sair uma rajada de posts.
 // Segredos só no cofre: mm_meta_app_secret, mm_meta_user_token, mm_meta_page_token, mm_ig_verify_token, mm_cron_secret.
+// v15: toda chamada ao /api do painel leva a chave do robô (x-mm-cron).
 import postgres from "npm:postgres@3.4.3";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const GRAPH = "https://graph.facebook.com/v27.0";
 const APP = "https://mm-intelligence-app.vercel.app";
+// /api do painel só atende quem tem a senha ou a chave do robô: toda chamada a ${APP}/api/ leva o x-mm-cron.
+const _fetch = globalThis.fetch;
+let _cronKey: Promise<string> | null = null;
+globalThis.fetch = (async (input: Request | URL | string, init: RequestInit = {}) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.startsWith(`${APP}/api/`)) {
+    _cronKey ??= secret("mm_cron_secret").catch((e) => { _cronKey = null; throw e; });
+    const h = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (!h.has("x-mm-cron")) h.set("x-mm-cron", await _cronKey);
+    init = { ...init, headers: h };
+  }
+  return _fetch(input, init);
+}) as typeof fetch;
+
 const H = { "Content-Type": "application/json" };
 const WANT = /\b(eu\s*quero|quero|link|eu\s*qro|qro|onde\s+compr|manda)\b/i;
 const MIN_GAP_MIN = 30;

@@ -13,6 +13,7 @@
 //     {action:"done", id}                         → vídeo pronto para publicar (status "pronto")
 //     {action:"fail", id, error}                  → registra a falha (tenta de novo até 3 vezes)
 // Nenhuma chave fica no GitHub: o editor se identifica com o token OIDC que o próprio GitHub emite para o workflow.
+// v7: toda chamada ao /api do painel leva a chave do robô (x-mm-cron).
 import postgres from "npm:postgres@3.4.3";
 import { createClient } from "npm:@supabase/supabase-js@2.105.4";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
@@ -104,6 +105,20 @@ async function cancel(b: any) {
 
 // ---------- produto escolhido pelo link ----------
 const APP = "https://mm-intelligence-app.vercel.app";
+// /api do painel só atende quem tem a senha ou a chave do robô: toda chamada a ${APP}/api/ leva o x-mm-cron.
+const _fetch = globalThis.fetch;
+let _cronKey: Promise<string> | null = null;
+globalThis.fetch = (async (input: Request | URL | string, init: RequestInit = {}) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.startsWith(`${APP}/api/`)) {
+    _cronKey ??= secret("mm_cron_secret").catch((e) => { _cronKey = null; throw e; });
+    const h = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (!h.has("x-mm-cron")) h.set("x-mm-cron", await _cronKey);
+    init = { ...init, headers: h };
+  }
+  return _fetch(input, init);
+}) as typeof fetch;
+
 // tira o ID do item de links como shopee.com.br/Nome-i.SHOP.ITEM, /product/SHOP/ITEM, /opaanlp/SHOP/ITEM ou s.shopee.com.br/xxxx (segue o redirecionamento)
 async function itemIdFrom(raw: string) {
   let url = raw.trim();

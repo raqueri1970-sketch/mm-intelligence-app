@@ -5,9 +5,24 @@
 //                   (mm_zapi_instance, mm_zapi_token, mm_zapi_client_token) e o grupo estiver configurado;
 //                   sem isso, a mensagem fica "pendente" para postar pelo painel (/shopee/vip).
 // Disparado pelo pg_cron com o header x-mm-cron (segredo do cofre).
+// v5: toda chamada ao /api do painel leva a chave do robô (x-mm-cron).
 import postgres from "npm:postgres@3.4.3";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const APP = "https://mm-intelligence-app.vercel.app";
+// /api do painel só atende quem tem a senha ou a chave do robô: toda chamada a ${APP}/api/ leva o x-mm-cron.
+const _fetch = globalThis.fetch;
+let _cronKey: Promise<string> | null = null;
+globalThis.fetch = (async (input: Request | URL | string, init: RequestInit = {}) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.startsWith(`${APP}/api/`)) {
+    _cronKey ??= secret("mm_cron_secret").catch((e) => { _cronKey = null; throw e; });
+    const h = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (!h.has("x-mm-cron")) h.set("x-mm-cron", await _cronKey);
+    init = { ...init, headers: h };
+  }
+  return _fetch(input, init);
+}) as typeof fetch;
+
 const H = { "Content-Type": "application/json" };
 const BANNED = /clareamento|clareia|clareador|melasma|100%|cura|emagrec/i;
 const BR_OFFSET = "-03:00"; // Brasília (sem horário de verão)

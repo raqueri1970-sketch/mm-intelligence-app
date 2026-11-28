@@ -1,13 +1,29 @@
 // MM · Shopee Afiliado — mineração diária + sincronização de conversões.
 // Disparado pelo pg_cron com o header x-mm-cron (segredo do cofre). As chamadas à Shopee passam pelo app
 // (mm-intelligence-app.vercel.app/api/shopee/*), que usa as chaves da Vercel ou do cofre (ponte mm-shopee-api).
+// v5: concorrência menor + mais tentativas com espera crescente (Shopee devolve System Error [10000] sob carga).
+// v6: toda chamada ao /api do painel leva a chave do robô (x-mm-cron) — o /api fica fechado para quem não tem senha nem chave.
 import postgres from "npm:postgres@3.4.3";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const APP = "https://mm-intelligence-app.vercel.app";
+// /api do painel só atende quem tem a senha ou a chave do robô: toda chamada a ${APP}/api/ leva o x-mm-cron.
+const _fetch = globalThis.fetch;
+let _cronKey: Promise<string> | null = null;
+globalThis.fetch = (async (input: Request | URL | string, init: RequestInit = {}) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.startsWith(`${APP}/api/`)) {
+    _cronKey ??= cronSecret().catch((e) => { _cronKey = null; throw e; });
+    const h = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (!h.has("x-mm-cron")) h.set("x-mm-cron", await _cronKey);
+    init = { ...init, headers: h };
+  }
+  return _fetch(input, init);
+}) as typeof fetch;
+
 const H = { "Content-Type": "application/json" };
 const TOP_PER_KEYWORD = 20;
-const CONCURRENCY = 4;
-const RETRIES = 2; // a Shopee devolve "System Error [10000]" de vez em quando; tenta de novo com espera
+const CONCURRENCY = 2;
+const RETRIES = 4;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -22,7 +38,7 @@ async function logRun(kind: string, ok: boolean, message: string, counts: Record
 async function fetchKeyword(keyword: string) {
   let last: Error = new Error("sem resposta");
   for (let attempt = 0; attempt <= RETRIES; attempt++) {
-    if (attempt) await sleep(2500 * attempt);
+    if (attempt) await sleep(2000 * attempt + Math.floor(Math.random() * 1500));
     try {
       const r = await fetch(`${APP}/api/shopee/products?q=${encodeURIComponent(keyword)}&sort=2`);
       const j = await r.json();
@@ -41,7 +57,6 @@ async function mineKeyword(keyword: string) {
     commission_rate: p.commissionRate, commission: p.commission, score: p.score, image: p.image || null,
     product_link: p.productLink || null, affiliate_link: p.affiliateLink || null,
   }));
-  // remove duplicados dentro do lote (mesmo item em palavras diferentes no mesmo dia)
   const uniq = [...new Map(rows.map((x: any) => [x.item_id, x])).values()];
   if (uniq.length) await sql`insert into public.mm_shopee_offers ${sql(uniq as any[], 'keyword','item_id','name','shop','price','sales','rating','commission_rate','commission','score','image','product_link','affiliate_link')}
     on conflict (run_date, item_id) do update set sales = excluded.sales, price = excluded.price, commission = excluded.commission,
@@ -50,8 +65,6 @@ async function mineKeyword(keyword: string) {
   return uniq.length;
 }
 
-// Filtro opcional para dividir o garimpo em execuções menores (a função tem limite de tempo):
-//   campaign: "natal" | "none" (sem campanha) · niche: "casa" | "none" (sem nicho). Sem filtro = todas as palavras.
 type Scope = { campaign?: string; niche?: string };
 function col(name: "campaign" | "niche", v?: string) {
   if (!v) return sql``;
@@ -64,6 +77,7 @@ async function mine(scope: Scope = {}) {
     const batch = kws.slice(i, i + CONCURRENCY);
     const res = await Promise.allSettled(batch.map(mineKeyword));
     res.forEach((r, k) => { if (r.status === "fulfilled") saved += r.value; else errors.push(`${batch[k]}: ${(r.reason as Error)?.message}`); });
+    await sleep(400);
   }
   const tag = scope.campaign || scope.niche ? `[${[scope.campaign && `campanha ${scope.campaign}`, scope.niche && `nicho ${scope.niche}`].filter(Boolean).join(", ")}] ` : "";
   await logRun("mine", errors.length === 0, tag + (errors.length ? `${saved} ofertas; erros: ` + errors.slice(0, 4).join(" | ") : `ok: ${saved} ofertas de ${kws.length} palavras`), { keywords: kws.length, saved, errors: errors.length, ...scope });
@@ -93,7 +107,6 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ok: true, waiting: true }), { headers: H });
     }
     const out: Record<string, unknown> = {};
-    // relatório primeiro (rápido), depois a mineração
     if (action === "all" || action === "conversions") out.conversions = await conversions(secret, Math.min(30, Number(b.days) || 7));
     const scope: Scope = { campaign: b.campaign ? String(b.campaign) : undefined, niche: b.niche ? String(b.niche) : undefined };
     if (action === "all" || action === "mine") out.mine = await mine(scope);
