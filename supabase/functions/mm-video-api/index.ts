@@ -6,7 +6,7 @@
 //     {action:"submit", item_id, path, caption_extra?} → coloca o vídeo na fila de edição (status "editar")
 //     {action:"cancel", id}                       → tira um vídeo da fila
 //     {action:"from-link", url}                   → produto de qualquer link da Shopee (vira opção no envio de vídeo)
-//     {action:"post-now", item_id}                → publica agora a foto do produto no @kliccasa (até 10 por dia)
+//     {action:"post-now", item_id}                → publica agora a foto do produto no @kliccasa (até 80 por dia)
 //   Editor automático (GitHub Actions do repositório mm-intelligence-app, token OIDC do GitHub; ou x-mm-cron):
 //     {action:"jobs"}                             → pega vídeos enviados para editar + produtos para gerar Reel das fotos
 //     {action:"final-url", id}                    → URLs assinadas para subir o vídeo final e a capa
@@ -150,11 +150,17 @@ async function fromLink(b: any) {
     returning item_id::text item_id, name, image, price::float8 price, keyword`;
   return row;
 }
+const MANUAL_MAX = 80;
+const TOTAL_MAX = 95;
 async function postNow(b: any) {
   const itemId = String(b.item_id || "");
   if (!/^\d+$/.test(itemId)) throw new Error("escolha o produto");
+  // manual: até 80 em 24 h. A Meta aceita no máximo 100 posts pela API em 24 h (manual + automático juntos),
+  // então também trava quando o total publicado chega a 95, para sobrar folga aos horários automáticos.
   const [{ n }] = await sql`select count(*)::int n from public.mm_shopee_runs where kind = 'ig-post-link' and ok and ran_at > now() - interval '1 day'`;
-  if (n >= 10) throw new Error("limite de 10 posts manuais por dia atingido");
+  if (n >= MANUAL_MAX) throw new Error(`limite de ${MANUAL_MAX} posts manuais em 24 h atingido`);
+  const [{ t }] = await sql`select count(*)::int t from public.mm_ig_posts where posted_at > now() - interval '1 day'`;
+  if (t >= TOTAL_MAX) throw new Error(`o @kliccasa já tem ${t} posts nas últimas 24 h; a Meta aceita no máximo 100`);
   const cron = await secret("mm_cron_secret");
   const r = await fetch(`${SUPABASE_URL}/functions/v1/mm-instagram`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-mm-cron": cron },

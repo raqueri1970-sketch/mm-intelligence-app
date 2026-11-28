@@ -16,7 +16,8 @@ type Reply = { comment_id: string; username: string; text: string; replied_priva
 type Video = { id: number; item_id: number; source: 'manual' | 'auto'; name: string | null; status: string; video_url: string | null; cover_url: string | null; error: string | null; created_at: string }
 type Prod = { item_id: string; name: string; image: string | null; price: number; keyword: string }
 
-const SLOTS = ['08:00', '10:00', '12:00', '15:00', '18:00', '20:00', '22:00']
+// até 10 horários automáticos por dia (limite do banco: mm_ig_config.post_slots com no máximo 10)
+const SLOTS = ['08:00', '09:00', '10:00', '12:00', '14:00', '15:00', '17:00', '18:00', '20:00', '22:00']
 const VIDEO_API = 'https://tazyeczbbgspqbyluynf.supabase.co/functions/v1/mm-video-api'
 const PUBLISHABLE_KEY = 'sb_publishable_olCaCIksSYJGOaAYInXHeA_2pm-gaoF'
 const MAX_MB = 100
@@ -179,7 +180,7 @@ export default function InstagramPage() {
             const on = c.post_slots.includes(h), reel = on && (c.reel_slots ?? []).includes(h)
             return <button key={h} type="button" disabled={saving} className={`${s.chip} ${on ? s.chipOn : ''}`} onClick={() => cycleSlot(h)}>{reel ? '🎬' : on ? '📷' : '○'} {h}</button>
           })}</div>
-          <p className={s.hint}>Foto: {photoSlots.join(' · ') || '—'} · Reel: {reelSlots.join(' · ') || '—'}. O Instagram aceita até 50 posts por dia, mas poucos posts bons rendem mais que muitos.</p>
+          <p className={s.hint}>Foto: {photoSlots.join(' · ') || '—'} · Reel: {reelSlots.join(' · ') || '—'}. Limites: até 10 horários automáticos + até 80 posts manuais em 24 h (a Meta aceita no máximo 100 pela API). Conta nova: comece com menos e aumente aos poucos.</p>
           <LastRun kinds={['ig-post', 'ig-reel', 'ig-setup']} />
         </section>
       )}
