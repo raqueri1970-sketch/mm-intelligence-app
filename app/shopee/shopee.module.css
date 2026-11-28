@@ -1,4 +1,4 @@
-.page { display: flex; flex-direction: column; gap: 18px; max-width: 1200px; }
+.page { display: flex; flex-direction: column; gap: 18px; max-width: 1640px; }
 .head h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .head p { color: var(--text2); margin-top: 6px; font-size: 14px; }
 
@@ -118,7 +118,7 @@
 .segOn { background: rgba(239,68,68,.16) !important; color: #fecaca !important; }
 .chips button.chip { background: transparent; font: inherit; font-size: 13px; }
 .xList { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 10px; }
-.xItem { display: grid; grid-template-columns: 88px minmax(0,1fr); grid-template-areas: "img info" "act act"; gap: 10px 12px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg2); }
+.xItem { container-type: inline-size; min-width: 0; display: grid; grid-template-columns: 88px minmax(0,1fr); grid-template-areas: "img info" "act act"; gap: 10px 12px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg2); }
 .xImg { grid-area: img; width: 88px; height: 88px; object-fit: cover; border-radius: 10px; background: var(--bg3); }
 .xInfo { grid-area: info; min-width: 0; display: grid; gap: 5px; align-content: start; }
 .xName { font-size: 13px; line-height: 1.35; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -128,9 +128,12 @@
 .xComLow { font-size: 14px; font-weight: 800; color: var(--amber); }
 .xTag { font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); color: var(--text3); }
 .xLink { font-family: var(--mono); font-size: 11px; color: #fb923c; overflow-wrap: anywhere; }
-.xActions { grid-area: act; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.xActions a, .xActions button { padding: 12px 8px; font-size: 12px; text-align: center; text-decoration: none; }
-@media (min-width: 721px) { .xActions { grid-template-columns: repeat(4, 1fr); } }
+.xActions { grid-area: act; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.xActions a, .xActions button { min-width: 0; padding: 11px 8px; font-size: 12px; text-align: center; text-decoration: none; white-space: normal; line-height: 1.25; display: flex; align-items: center; justify-content: center; }
+/* número ímpar de botões: o último ocupa a linha inteira */
+.xActions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* cartão largo (tela grande com uma coluna só): 4 botões por linha; nos cartões de grade, 2 por linha */
+@container (min-width: 620px) { .xActions { grid-template-columns: repeat(4, minmax(0, 1fr)); } .xActions > :last-child:nth-child(odd) { grid-column: auto; } }
 
 /* Em alta: lista de termos (toque abre os produtos). */
 .tList { display: grid; gap: 10px; }
@@ -150,12 +153,13 @@
 /* Botão de postar no Instagram (ocupa a linha toda nos cartões do celular). */
 .btnInsta { border-color: rgba(236,72,153,.55); background: linear-gradient(90deg, rgba(249,115,22,.14), rgba(236,72,153,.16), rgba(168,85,247,.14)); color: #f9a8d4; }
 .btnInsta:hover:not(:disabled) { background: linear-gradient(90deg, rgba(249,115,22,.24), rgba(236,72,153,.26), rgba(168,85,247,.24)); }
-.xActions .btnInsta, .qActions .btnInsta { grid-column: 1 / -1; }
+.qActions .btnInsta { grid-column: 1 / -1; }
 
 .howto { margin: 4px 0 0 18px; display: grid; gap: 10px; font-size: 14px; color: var(--text2); line-height: 1.5; }
 .howto code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .howto a { color: #fb923c; }
 /* selo "POSTADO NO INSTA" nos cartões de produto */
-.seal { display: inline-flex; align-items: center; gap: 2px; white-space: normal; margin-top: 4px; width: fit-content; }
+.seal { display: inline-block; white-space: normal; line-height: 1.5; margin-top: 4px; width: fit-content; max-width: 100%; }
+.seal a { white-space: nowrap; }
 .seal a { color: inherit; text-decoration: underline; }
 .xPosted { opacity: .72; }

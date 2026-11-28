@@ -149,12 +149,12 @@ export default function OfferCard({ it, sub, emoji }: { it: OfferItem; sub: stri
         {vid === 'ok' && <small className={s.ok}>🎬 {vidMsg}</small>}
         {vid === 'err' && <small className={s.err}>Vídeo não enviado: {vidMsg}</small>}
       </div>
+      <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/*" hidden onChange={e => sendVideo(e.target.files?.[0])} />
       <div className={s.xActions}>
         <button className={s.btn} disabled={insta === 'posting' || insta === 'ok'} onClick={postInsta}
           style={insta === 'confirm' ? { background: '#e1306c', borderColor: '#e1306c', color: '#fff' } : undefined}>
           {insta === 'posting' ? 'POSTANDO…' : insta === 'ok' ? 'POSTADO ✓' : insta === 'confirm' ? 'TOQUE DE NOVO P/ POSTAR' : posted ? '📸 POSTAR DE NOVO' : '📸 POSTAR NO INSTA'}
         </button>
-        <input ref={fileRef} type="file" accept="video/mp4,video/quicktime,video/*" hidden onChange={e => sendVideo(e.target.files?.[0])} />
         <button className={`${s.btn} ${s.btnInsta}`} disabled={vid === 'sending'} onClick={() => fileRef.current?.click()}
           title="Envie o vídeo do produto: vira Reel no @kliccasa no próximo horário de Reel">
           {vid === 'sending' ? 'ENVIANDO VÍDEO…' : vid === 'ok' ? '🎬 VÍDEO NA FILA ✓' : '🎬 ENVIAR VÍDEO'}
